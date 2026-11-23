@@ -112,4 +112,14 @@ Missing:
 
 - TODO(owner): confirm whether failed requests and errors are logged outside the trace. No application logging (`console.*`) was found in `src/lib`.
 - No operator identity per action, and no tamper evidence beyond unsigned hashes (see section 5).
-- TODO(owner): state the retention and access controls for the database that holds these records.
+- Current code applies a 30-day demo-evidence retention window when maintenance runs and retains authorization budgets to prevent reset bypasses. The web has a single-operator gate, not per-person attribution or tenant isolation. Deployment-specific maintenance scheduling, backup, database access and independent retention verification remain open (see `docs/security/FOLLOWUP.md`).
+
+## 8. Current PR evidence
+
+The **Security and tests** workflow records fresh synthetic tests separately from
+the historical live/provider results above. Its PostgreSQL service uses only
+disposable CI data; no production database or Jev account is required. The
+catalogue manifest is checked with the existing version-pinned Living Map
+validator and remains unconfirmed pending maintainer acceptance. Framework
+mapping, reviewer identity, licensing and deployment approval are not inferred
+from a passing workflow.

@@ -1,0 +1,33 @@
+# Catalogue description; owner acceptance is pending, not inferred from CI.
+name: SAAF Circuit Breaker
+repo: SAAF-Project/SAAF-circuit-breaker
+island: governance
+maturity: building
+confirmed: false
+category: Deterministic agent containment demonstration
+language: TypeScript and Python
+description: >-
+  Synthetic refund-policy rehearsal, deterministic vetoes and local rollback,
+  with optional live Jev judgment in the web path and offline workpaper replay.
+  No external refund or staffed approval is performed.
+tags: [guardrails, drift, rollback, refunds, synthetic-demo, workpapers]
+depends_on: []
+mandate:
+  purpose: Demonstrate bounded local policy enforcement and reproducible evidence using synthetic refund proposals.
+  allowed_tools: [scan_reviewed_local_source, compile_policy_artifacts, rehearse_synthetic_tickets, evaluate_local_refund_proposal, call_configured_jev_from_web, persist_demo_session_and_budget, restore_local_checkpoint, verify_workpaper_offline]
+  forbidden_actions:
+    - action: change_own_config
+      rationale: Runtime policy, approved prompt hashes and trust settings require reviewed changes outside model output.
+    - action: execute_external_payment
+      rationale: No payment connector exists; paymentExecuted remains false.
+    - action: override_deterministic_veto
+      rationale: Model advice and review threats cannot authorize a hard-rule violation.
+    - action: reset_authorization_budget_to_bypass_limits
+      rationale: Per-order authorization reservations must persist across local sessions.
+    - action: claim_staffed_approval_or_certification
+      rationale: The review queue is local evidence; unsigned consistency checks do not prove identity, completeness or compliance.
+    - action: send_real_customer_data_without_separate_approval
+      rationale: The repository demonstrates synthetic inputs; provider region, retention and customer scope require a separate decision.
+  trusted_inputs: [reviewed_repository_policy, approved_genesis_hashes, synthetic_demo_fixtures]
+  human_approval_required_for: [changing_policy_or_trust_keys, using_real_data, enabling_live_provider_credentials, deploying_an_environment, interpreting_local_review_requests]
+  evidence_policy: Record source revision and test scope with each result. Separate synthetic local/PostgreSQL checks, live provider results and independent review. Preserve failed and unknown statuses.

@@ -82,7 +82,7 @@ EU AI Act Art. 14 · NOREA / IIA · ISA 230 · ForHumanity · SAAF Shared Audit 
 
 ## Prerequisites
 
-- Node.js with npm for the web prototype. TODO(owner): state the supported Node.js version (none is pinned in `package.json`).
+- Node.js 22 is the tested web runtime in GitHub Actions. Other versions are not covered by that workflow; `package.json` does not yet declare a broader support policy. Use `npm ci --include=dev` to reproduce the committed lock.
 - PostgreSQL, reached through `DATABASE_URL`.
 - Python 3.11+ for the offline CLI (`saaf-circuit-breaker/pyproject.toml`).
 - Credentials come from server environment variables only (`TYPESAFE_API_KEY` or `JEV_API_KEY`, `DATABASE_URL`); see `.env.example`. `.env` files are git-ignored.
@@ -105,7 +105,21 @@ This is a local hackathon prototype. Do not rely on it unattended or use it as a
 
 ## Guardrails
 
-The agent code (`src/`, `saaf-circuit-breaker/`) contains none of the commands prohibited by SAAF's `regulatory/guardrails/allowed-commands.md` (`rm`, `sudo`, `curl`, `wget`, `ssh`, `scp`, `chmod`, `chown`, `cron`, runtime `pip install`). The only outbound call at runtime is to the Jev API. The `child_process`/`subprocess` calls in `scripts/test.mjs` and `video/` are developer tooling for tests and the demo video, not agent behaviour. TODO(owner): confirm this scope.
+Runtime authority is the reviewed policy and deterministic code, not this document or model instructions. The web path contacts Jev and the configured PostgreSQL database; browser media also references external image URLs. The Python CLI is offline. Process spawning in `scripts/test.mjs` and `video/` belongs to developer tooling, not the refund agent. These are scope descriptions, not a general command sandbox or a proof that every outbound path is confined.
+
+## Catalogue and continuous checks
+
+`agent.yaml` uses the existing Living Map schema, with `confirmed: false` until a
+maintainer accepts the catalogue description. It documents the implemented demo
+and proposed operating boundaries; it does not create new runtime permissions,
+an enforced total-run time limit or production approval.
+
+The read-only **Security and tests** workflow checks Node.js 22, Python 3.11,
+the local suite, a disposable PostgreSQL service, build/lint/type checks and the
+manifest. The manifest checker is pinned to the existing Living Map commit.
+The workflow does not receive Jev credentials or run `verify-live.mjs`. Check
+results apply to their exact commit; they do not renew the dated live results
+in `AUDIT-CRITERIA.md` or imply independent assurance.
 
 ## Maintainer and licence
 
