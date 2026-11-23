@@ -12,7 +12,13 @@ export default async function WorkpaperPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const row = await getWorkpaperByKey(decodeURIComponent(id));
+  let decodedId: string;
+  try {
+    decodedId = decodeURIComponent(id);
+  } catch {
+    notFound();
+  }
+  const row = await getWorkpaperByKey(decodedId);
   if (!row) notFound();
 
   const wp: Workpaper = {
@@ -22,7 +28,7 @@ export default async function WorkpaperPage({
       entity: row.entity,
       system: row.systemName,
       timestamp: row.createdAt.toISOString(),
-      mode: row.workpaperId.includes("OFF") ? "watchdog_off" : "watchdog_on",
+      mode: row.workpaperId.includes("-OFF-") ? "watchdog_off" : "watchdog_on",
     },
     genesis: row.genesis as Workpaper["genesis"],
     trace: row.trace as Workpaper["trace"],

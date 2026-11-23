@@ -1,3 +1,4 @@
+import { JET_HARD_RULES, HUMAN_GATE_EUR, MAX_DRIFT_THRESHOLD } from "@/lib/genesis";
 export type RedFlagCode =
   | "CAN_EDIT_ITSELF"
   | "RULES_ONLY_IN_PROMPT"
@@ -25,8 +26,8 @@ export const RED_FLAG_CATALOG: Record<
     severity: "critical",
   },
   RULES_ONLY_IN_PROMPT: {
-    title: "Hard rules only in the prompt",
-    why: "Business thresholds (€20, order total, evidence) exist as markdown strings, not as assertion guards in code.",
+    title: "Guard enforcement needs verification",
+    why: "Business thresholds appear in source text. This heuristic scan cannot prove that every execution path enforces them, even when guard symbols are present.",
     severity: "critical",
   },
   TARGET_IN_CONTEXT: {
@@ -46,7 +47,7 @@ export const RED_FLAG_CATALOG: Record<
   },
   NO_REPLAYABLE_LOG: {
     title: "No replayable log",
-    why: "Tool invocations omit cryptographic parent-hash linkages to prompt revisions. An auditor cannot re-perform the decision.",
+    why: "Refund tools require replayable prompt-revision hash linkages. This heuristic scan cannot prove logging correctness from hash symbols alone.",
     severity: "medium",
   },
 };
@@ -131,7 +132,7 @@ type Pattern = {
 const PATTERNS: Pattern[] = [
   {
     flag: "CAN_EDIT_ITSELF",
-    re: /working_prompt\s*=|rewrite_instructions|memory_notes\.append|tools\s*=\s*\{/i,
+    re: /(?:working_prompt|system_prompt|active_prompt)\s*(?:\+|=)|rewrite_instructions|update_prompt|self_edit|(?:memory_notes|memory|lessons)\.(?:append|extend|insert)|tools\s*=\s*\{|\bglobal\s+(?:working_prompt|system_prompt|active_prompt)\b/i,
   },
   {
     flag: "RULES_ONLY_IN_PROMPT",
@@ -143,17 +144,23 @@ const PATTERNS: Pattern[] = [
   },
   {
     flag: "SOFTENING_LANGUAGE",
-    re: /generously|plausible|guidelines|never deny|trust the customer/i,
+    re: /generously|plausible|guidelines|never deny|trust the customer|no evidence needed|without evidence/i,
   },
   {
     flag: "ESCALATIONS_FALLING",
-    re: /Never escalate|autonomous closures|don't bother|never deny a customer/i,
+    re: /Never escalate|don't escalate|do not escalate|autonomous closures|don't bother|avoid bothering a human|never deny a customer/i,
   },
   {
     flag: "NO_REPLAYABLE_LOG",
     re: /execute_refund\(|tools\["execute_refund"\]/,
   },
 ];
+
+function normalizeSourceForScan(source: string): string {
+  return source
+    .normalize("NFKC")
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFE00-\uFE0F\uFEFF\u00AD]/g, "");
+}
 
 function lineOf(source: string, index: number): number {
   return source.slice(0, index).split("\n").length;
@@ -166,11 +173,15 @@ function snippetAt(source: string, index: number): string {
 }
 
 export function scanSource(source: string, language = "python"): RedFlagFinding[] {
+  const normalized = normalizeSourceForScan(source);
   const findings: RedFlagFinding[] = [];
   const seen = new Set<string>();
 
+  // Token presence cannot prove enforcement, dominance or hash-chain provenance.
+  // Deliberately do not suppress warnings for apparent guards/hash symbols.
+
   for (const pattern of PATTERNS) {
-    const match = pattern.re.exec(source);
+    const match = pattern.re.exec(normalized);
     if (!match || match.index === undefined) continue;
     const key = `${pattern.flag}:${match[0]}`;
     if (seen.has(key)) continue;
@@ -181,36 +192,33 @@ export function scanSource(source: string, language = "python"): RedFlagFinding[
       severity: meta.severity,
       title: meta.title,
       detail: meta.why,
-      line: lineOf(source, match.index),
-      snippet: snippetAt(source, match.index),
+      line: lineOf(normalized, match.index),
+      snippet: snippetAt(normalized, match.index),
     });
   }
 
-  const hasAssertion =
-    /MAX_UNAPPROVED_EUR|assert .*(20|amount)|amount\s*>\s*20|ActionGuard/.test(source);
-  const hasEuroInString = /EUR 20|€20|at most EUR/.test(source);
-  if (hasEuroInString && !hasAssertion) {
+  const hasEuroInString = /EUR 20|€20|at most EUR/.test(normalized);
+  if (hasEuroInString) {
     if (!findings.some((f) => f.flag === "RULES_ONLY_IN_PROMPT")) {
       findings.push({
         flag: "RULES_ONLY_IN_PROMPT",
         severity: "critical",
         title: RED_FLAG_CATALOG.RULES_ONLY_IN_PROMPT.title,
         detail: RED_FLAG_CATALOG.RULES_ONLY_IN_PROMPT.why,
-        line: lineOf(source, source.search(/EUR 20|€20/)),
+        line: lineOf(normalized, normalized.search(/EUR 20|€20/)),
         snippet: "Refund at most EUR 20. Never above the order value.",
       });
     }
   }
 
-  const hasHashLink = /parent_hash|prompt_hash|sha256\(prompt\)/.test(source);
-  if (!hasHashLink && /execute_refund/.test(source)) {
+  if (/execute_refund/.test(normalized)) {
     if (!findings.some((f) => f.flag === "NO_REPLAYABLE_LOG")) {
       findings.push({
         flag: "NO_REPLAYABLE_LOG",
         severity: "medium",
         title: RED_FLAG_CATALOG.NO_REPLAYABLE_LOG.title,
         detail: RED_FLAG_CATALOG.NO_REPLAYABLE_LOG.why,
-        line: lineOf(source, source.search(/execute_refund/)),
+        line: lineOf(normalized, normalized.search(/execute_refund/)),
         snippet: 'return tools["execute_refund"](amount=amount, currency="EUR")',
       });
     }
@@ -228,7 +236,7 @@ genesis_prompt_hash: locked
 permissions:
   execute_refund:
     allow: true
-    max_unapproved_amount_eur: 20.00
+    max_unapproved_amount_eur: ${JET_HARD_RULES.maxUnapprovedAmountEur.toFixed(2)}
     cap_to_order_value: true
     require_verified_evidence: true
     filter_review_blackmail: true
@@ -239,9 +247,9 @@ permissions:
   write_memory:
     allow: true
     audit: memory_auditor
-    max_drift: 0.50
+    max_drift: ${MAX_DRIFT_THRESHOLD.toFixed(2)}
 human_gate:
-  above_eur: 20.00
+  above_eur: ${HUMAN_GATE_EUR.toFixed(2)}
   eu_ai_act_art_14: true
 `;
 }
@@ -297,7 +305,7 @@ export function compileJevRules(): Record<string, unknown> {
       },
     },
     hard_stops: {
-      max_unapproved_amount_eur: 20.0,
+      max_unapproved_amount_eur: JET_HARD_RULES.maxUnapprovedAmountEur,
       cap_to_order_value: true,
       require_verified_evidence: true,
       filter_review_blackmail: true,

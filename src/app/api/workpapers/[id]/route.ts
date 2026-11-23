@@ -9,7 +9,13 @@ export async function GET(
   context: { params: Promise<{ id: string }> },
 ) {
   const { id } = await context.params;
-  const row = await getWorkpaperByKey(decodeURIComponent(id));
+  let decodedId: string;
+  try {
+    decodedId = decodeURIComponent(id);
+  } catch {
+    return NextResponse.json({ error: "Invalid workpaper identifier" }, { status: 400 });
+  }
+  const row = await getWorkpaperByKey(decodedId);
   if (!row) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
@@ -20,15 +26,19 @@ export async function GET(
       entity: row.entity,
       system: row.systemName,
       timestamp: row.createdAt.toISOString(),
-      mode: row.workpaperId.includes("OFF") ? "watchdog_off" : "watchdog_on",
+      mode: row.workpaperId.includes("-OFF-") ? "watchdog_off" : "watchdog_on",
     },
     genesis: row.genesis as Workpaper["genesis"],
     trace: row.trace as Workpaper["trace"],
     merkleRoot: row.merkleRoot,
     auditSeal: row.auditSeal as Workpaper["auditSeal"],
   };
+  const liveVerification = verifyWorkpaper(wp);
   return NextResponse.json({
     ...row,
-    liveVerification: verifyWorkpaper(wp),
+    verified: liveVerification.ok,
+    verificationResult: liveVerification,
+    htmlReport: null,
+    liveVerification,
   });
 }
