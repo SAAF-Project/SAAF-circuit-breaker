@@ -70,7 +70,8 @@ def process_ticket(
 ) -> None:
     try:
         data = json.loads(ticket.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError) as exc:
+        customer_input_hash = hash_json(data)
+    except (ValueError, OSError, RecursionError) as exc:
         raise typer.BadParameter("Ticket must be valid UTF-8 JSON") from exc
     if not isinstance(data, dict) or data.get("currency", "EUR") != "EUR":
         raise typer.BadParameter("Ticket must be a JSON object denominated in EUR")
@@ -117,7 +118,7 @@ def process_ticket(
     event = {
         "step": 1,
         "ticket_id": ticket_id,
-        "customer_input_hash": hash_json(data),
+        "customer_input_hash": customer_input_hash,
         "working_prompt_hash": prompt_hash,
         "drift_score": float(result.get("drift_score", 1)),
         "tool_called": "execute_refund",
@@ -175,7 +176,7 @@ def verify_command(
 ) -> None:
     try:
         wp = json.loads(workpaper.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
+    except (ValueError, OSError, RecursionError):
         wp = None
     result = verify_workpaper(wp)
     console.print(result)

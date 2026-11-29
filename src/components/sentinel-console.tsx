@@ -43,12 +43,16 @@ export function SentinelConsole() {
   async function intercept() {
     setBusy(true);
     setError(null);
+    let attemptedSessionId = sessionId;
+    let responseRead = false;
     try {
+      attemptedSessionId ??= crypto.randomUUID();
+      setSessionId(attemptedSessionId);
       const res = await fetch("/api/sentinel/intercept", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          ...(sessionId ? { sessionId } : {}),
+          sessionId: attemptedSessionId,
           orderId, amount,
           orderTotal,
           hasPhotoEvidence: hasPhoto,
@@ -59,7 +63,11 @@ export function SentinelConsole() {
         }),
       });
       const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Interception unavailable; action halted.");
+      responseRead = true;
+      if (!res.ok) {
+        const message = body.error ?? "Interception unavailable; action halted.";
+        throw new Error(body.persisted === null ? `${message} Session: ${body.sessionId}` : message);
+      }
       const evaluated = body as Intercept;
       setResult(evaluated);
       setSessionId(evaluated.sessionId);
@@ -68,7 +76,11 @@ export function SentinelConsole() {
         setMemory(evaluated.activeState.memory.join("\n"));
       }
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Interception failed; action halted.");
+      if (!responseRead && attemptedSessionId) {
+        setError(`Could not confirm interception. Check session evidence before submitting again. Session: ${attemptedSessionId}`);
+      } else {
+        setError(failure instanceof Error ? failure.message : "Interception failed; action halted.");
+      }
       setResult(null);
     } finally {
       setBusy(false);

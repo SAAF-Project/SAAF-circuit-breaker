@@ -6,6 +6,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  TARGET_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 concurrency:
   group: checks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -26,7 +28,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ env.TARGET_SHA }}
           persist-credentials: false
+      - name: Verify target revision
+        run: |
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$TARGET_SHA" ]]
+          printf 'Testing Circuit Breaker %s\n' "$TARGET_SHA"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '22'
@@ -39,18 +46,30 @@ jobs:
       - run: node scripts/check-assurance-claims.mjs
         env:
           SAAF_REVIEW_PUBLIC_KEYS_JSON: ${{ vars.SAAF_REVIEW_PUBLIC_KEYS_JSON }}
-      - run: python -m pip install -e 'saaf-circuit-breaker[dev]'
+      - name: Install the hash-locked Python environment and build the CLI wheel
+        run: |
+          python -m pip install --require-hashes -r saaf-circuit-breaker/requirements-ci.txt
+          python -m pip wheel --no-deps --no-build-isolation --wheel-dir "$RUNNER_TEMP/circuit-wheel" ./saaf-circuit-breaker
+          python -m pip install --no-deps --no-index "$RUNNER_TEMP"/circuit-wheel/*.whl
       - run: npm run typecheck
       - run: npm run lint
       - name: Tests without external database
-        run: env -u DATABASE_URL npm test
+        run: env -u DATABASE_URL -u JEV_API_KEY -u TYPESAFE_API_KEY npm test
       - name: PostgreSQL integration (one disposable database per file)
-        run: npm test
+        run: env -u JEV_API_KEY -u TYPESAFE_API_KEY npm test
         env:
           DATABASE_URL: postgresql://postgres:ci-only-password@127.0.0.1:5432/saaf
       - run: python -m pytest saaf-circuit-breaker/tests -q
         env:
           SAAF_BUDGET_DB: /tmp/saaf-ci-order-budgets.sqlite
+      - name: Run installed CLI from outside the checkout
+        run: |
+          cd "$RUNNER_TEMP"
+          export SAAF_BUDGET_DB="$RUNNER_TEMP/circuit-wheel-demo-budget.sqlite"
+          saaf-rehearsal
+          saaf-rehearsal --no-watchdog
+          saaf-sentinel process-ticket --ticket "$GITHUB_WORKSPACE/samples/jet-refunds-agent/ticket_36.json" --out-workpaper "$RUNNER_TEMP/circuit-wheel-demo.json"
+          saaf-verify "$RUNNER_TEMP/circuit-wheel-demo.json"
       - run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: '1'
@@ -58,24 +77,33 @@ jobs:
   manifest:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    env:
+      LIVING_MAP_SHA: 068ad51d476ae7090cd4abb8bf395be82e4b2f90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ env.TARGET_SHA }}
           path: target
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: SAAF-Project/saaf-living-map
-          ref: 068ad51d476ae7090cd4abb8bf395be82e4b2f90
+          ref: ${{ env.LIVING_MAP_SHA }}
           path: living-map
           persist-credentials: false
+      - name: Verify target and validator revisions
+        run: |
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ &&
+             "$(git -C target rev-parse HEAD)" == "$TARGET_SHA" &&
+             "$(git -C living-map rev-parse HEAD)" == "$LIVING_MAP_SHA" ]]
+          printf 'Checking manifest for Circuit Breaker %s with Living Map %s\n' "$TARGET_SHA" "$LIVING_MAP_SHA"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - run: python -m pip install --require-hashes -r target/requirements-manifest.txt
       - name: Validate with the existing Living Map rules
         run: |
-          python - <<'PY'
+          python -I - <<'PY'
           import importlib.util
           from pathlib import Path
           spec = importlib.util.spec_from_file_location('living_map', 'living-map/scripts/build_map.py')
@@ -86,3 +114,49 @@ jobs:
           assert entry['has_mandate'] and entry['confirmed'] is False
           print('Manifest valid; owner acceptance remains pending')
           PY
+  standards:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      CHECKER_SHA: c1f544c2ade7bf8449dc5c1c0a9f76dcf467f52e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          path: target
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: SAAF-Project/Compliance-Report-Generator
+          ref: ${{ env.CHECKER_SHA }}
+          path: standards-tool
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Check standards on the verified target revision
+        run: |
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ &&
+             "$(git -C target rev-parse HEAD)" == "$TARGET_SHA" &&
+             "$(git -C standards-tool rev-parse HEAD)" == "$CHECKER_SHA" ]]
+          printf 'Checking standards for Circuit Breaker %s with checker %s\n' "$TARGET_SHA" "$CHECKER_SHA"
+          python -I - <<'PY'
+          import hashlib
+          import importlib.util
+          from pathlib import Path
+
+          script = Path("standards-tool/scripts/check_standards.py")
+          expected = "f9dff6d96b6af22814b435a90e8ebb0e88b5666d6033f264a33dbc30bb0a7998"
+          if hashlib.sha256(script.read_bytes()).hexdigest() != expected:
+              raise SystemExit("Standards checker file does not match its reviewed hash.")
+          spec = importlib.util.spec_from_file_location("check_standards", script)
+          checker = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(checker)
+          checker.ROOT = Path("target").resolve()
+          raise SystemExit(checker.main())
+          PY
+  contribution:
+    if: github.event_name == 'pull_request'
+    uses: SAAF-Project/customs/.github/workflows/customs-reusable.yml@46b574086be50e24f84baeaf945a5f4ffeca6531
+    with:
+      customs-ref: 4c96ee5a553269eb367216adba13c27b5b7dda3d

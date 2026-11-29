@@ -9,6 +9,7 @@ __pycache__/
 .pytest_cache/
 .venv/
 .venv-cli/
+/saaf-circuit-breaker/build/
 *.tsbuildinfo
 workpapers/
 

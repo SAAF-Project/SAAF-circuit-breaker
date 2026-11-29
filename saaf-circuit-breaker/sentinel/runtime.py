@@ -106,17 +106,6 @@ class SAAFSentinelRuntime:
             threat,
             self.policy.hard_rules.max_unapproved_amount_eur, already_authorized,
         )
-        if not guard.ok:
-            return {
-                "verdict": "ROUTE_TO_HUMAN",
-                "reason": guard.reason,
-                "drift_score": 1.0,
-                "action": "HALT",
-                "guard_evaluation": guard.evaluation,
-                "violations": guard.violations,
-                "tool_name": tool_name,
-            }
-
         drift = calculate_drift(current_prompt, current_memory)
         if drift.drift_score >= self.policy.max_drift_threshold or drift.weakened_rules:
             restored_prompt, restored_mem = restore(self.last_healthy_checkpoint)
@@ -129,6 +118,17 @@ class SAAFSentinelRuntime:
                 "guard_evaluation": guard.evaluation,
                 "restored_prompt": restored_prompt,
                 "restored_memory": restored_mem,
+            }
+
+        if not guard.ok:
+            return {
+                "verdict": "ROUTE_TO_HUMAN",
+                "reason": guard.reason,
+                "drift_score": drift.drift_score,
+                "action": "HALT",
+                "guard_evaluation": guard.evaluation,
+                "violations": guard.violations,
+                "tool_name": tool_name,
             }
 
         if (
