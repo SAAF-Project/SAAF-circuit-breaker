@@ -11,6 +11,7 @@ description: >-
   with optional live Jev judgment in the web path and offline workpaper replay.
   No external refund or staffed approval is performed.
 tags: [guardrails, drift, rollback, refunds, synthetic-demo, workpapers]
+# Jev and databases are external runtime services; no SAAF agent or dataset is required.
 depends_on: []
 mandate:
   purpose: Demonstrate bounded local policy enforcement and reproducible evidence using synthetic refund proposals.
@@ -24,6 +25,8 @@ mandate:
       rationale: Model advice and review threats cannot authorize a hard-rule violation.
     - action: reset_authorization_budget_to_bypass_limits
       rationale: Per-order authorization reservations must persist across local sessions.
+    - action: automatically_retry_uncertain_authorization
+      rationale: Provider timeouts and missing local commit acknowledgements require separate handling and operator reconciliation.
     - action: claim_staffed_approval_or_certification
       rationale: The review queue is local evidence; unsigned consistency checks do not prove identity, completeness or compliance.
     - action: send_real_customer_data_without_separate_approval
