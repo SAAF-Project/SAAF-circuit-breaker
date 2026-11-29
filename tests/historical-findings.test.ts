@@ -115,13 +115,15 @@ test("CI rejects a self-asserted reviewed badge lacking reviewer/commit/report",
 });
 
 test("CI accepts a trusted signed review and rejects changed evidence", async () => {
-  const { mkdtemp, writeFile, rm } = await import("node:fs/promises");
+  const { mkdtemp, writeFile, rm, symlink } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { spawnSync } = await import("node:child_process");
   const { createHash, generateKeyPairSync, sign } = await import("node:crypto");
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
   const root = await mkdtemp(join(tmpdir(), "saaf-signed-claim-"));
+  const alias = `${root}-alias`;
+  const outside = await mkdtemp(join(tmpdir(), "saaf-outside-claim-"));
   const payload = { status: "reviewed", reviewer: "fixture-reviewer", commitSha: "a".repeat(40), reportDigest: createHash("sha256").update("fixture report").digest("hex"), reportPath: "report.md", keyId: "fixture", issuedAt: new Date(Date.now() - 1000).toISOString(), expiresAt: new Date(Date.now() + 60000).toISOString() };
   const canonical = JSON.stringify(Object.fromEntries(Object.entries(payload).sort(([a], [b]) => a.localeCompare(b))));
   const claim = { ...payload, signature: sign(null, Buffer.from(canonical), privateKey).toString("base64") };
@@ -129,10 +131,23 @@ test("CI accepts a trusted signed review and rejects changed evidence", async ()
   try {
     await writeFile(join(root, "report.md"), "fixture report");
     await writeFile(join(root, "assurance-claims.json"), JSON.stringify([claim]));
-    assert.equal(spawnSync(process.execPath, ["scripts/check-assurance-claims.mjs", root], { env }).status, 0);
+    await symlink(root, alias, "dir");
+    const check = (path: string) => spawnSync(process.execPath, ["scripts/check-assurance-claims.mjs", path], { env, encoding: "utf8" });
+    const direct = check(root);
+    assert.equal(direct.status, 0, direct.stderr);
+    const aliased = check(alias);
+    assert.equal(aliased.status, 0, aliased.stderr);
     await writeFile(join(root, "report.md"), "forged report");
-    assert.notEqual(spawnSync(process.execPath, ["scripts/check-assurance-claims.mjs", root], { env }).status, 0);
-  } finally { await rm(root, { recursive: true, force: true }); }
+    assert.notEqual(check(alias).status, 0);
+    await writeFile(join(outside, "report.md"), "fixture report");
+    await rm(join(root, "report.md"));
+    await symlink(join(outside, "report.md"), join(root, "report.md"));
+    assert.notEqual(check(alias).status, 0, "Signed report must not escape the canonical root");
+  } finally {
+    await rm(alias, { force: true });
+    await rm(root, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  }
 });
 
 test("requiring authenticity rejects unsigned workpapers rather than turning consistency into a signature", async () => {
