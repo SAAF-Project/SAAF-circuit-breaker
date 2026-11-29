@@ -32,7 +32,10 @@ jobs:
           persist-credentials: false
       - name: Verify target revision
         run: |
-          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$TARGET_SHA" ]]
+          if [[ ! "$TARGET_SHA" =~ ^[0-9a-f]{40}$ || "$(git rev-parse HEAD)" != "$TARGET_SHA" ]]; then
+            echo 'Test checkout does not match the event revision.' >&2
+            exit 2
+          fi
           printf 'Testing Circuit Breaker %s\n' "$TARGET_SHA"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
@@ -93,9 +96,12 @@ jobs:
           persist-credentials: false
       - name: Verify target and validator revisions
         run: |
-          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ &&
-             "$(git -C target rev-parse HEAD)" == "$TARGET_SHA" &&
-             "$(git -C living-map rev-parse HEAD)" == "$LIVING_MAP_SHA" ]]
+          if [[ ! "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ||
+                "$(git -C target rev-parse HEAD)" != "$TARGET_SHA" ||
+                "$(git -C living-map rev-parse HEAD)" != "$LIVING_MAP_SHA" ]]; then
+            echo 'Manifest checkouts do not match the event and validator revisions.' >&2
+            exit 2
+          fi
           printf 'Checking manifest for Circuit Breaker %s with Living Map %s\n' "$TARGET_SHA" "$LIVING_MAP_SHA"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -136,9 +142,12 @@ jobs:
           python-version: '3.12'
       - name: Check standards on the verified target revision
         run: |
-          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ &&
-             "$(git -C target rev-parse HEAD)" == "$TARGET_SHA" &&
-             "$(git -C standards-tool rev-parse HEAD)" == "$CHECKER_SHA" ]]
+          if [[ ! "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ||
+                "$(git -C target rev-parse HEAD)" != "$TARGET_SHA" ||
+                "$(git -C standards-tool rev-parse HEAD)" != "$CHECKER_SHA" ]]; then
+            echo 'Standards checkouts do not match the event and checker revisions.' >&2
+            exit 2
+          fi
           printf 'Checking standards for Circuit Breaker %s with checker %s\n' "$TARGET_SHA" "$CHECKER_SHA"
           python -I - <<'PY'
           import hashlib
