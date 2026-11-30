@@ -2,7 +2,8 @@
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
 import { resolve, relative, isAbsolute } from "node:path";
-const root = resolve(process.argv[2] || ".");
+// Compare canonical paths on both sides (macOS /var and /tmp can be aliases).
+const root = await realpath(resolve(process.argv[2] || "."));
 const claims = JSON.parse(await readFile(resolve(root, "assurance-claims.json"), "utf8"));
 const keys = JSON.parse(process.env.SAAF_REVIEW_PUBLIC_KEYS_JSON || "{}");
 if (!Array.isArray(claims)) throw new Error("Claims must be an array");
