@@ -1,9 +1,10 @@
 import { readJsonBody, bodyError } from "@/lib/http-safety";
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { sentinelSessions } from "@/db/schema";
-import { parseInterceptInput, processIntercept, validSessionId } from "@/lib/live-sentinel";
+import { InterceptCancelled, parseInterceptInput, processIntercept, validSessionId } from "@/lib/live-sentinel";
 
 export const dynamic = "force-dynamic";
 
@@ -13,11 +14,23 @@ export async function POST(request: Request) {
   catch (error) { return bodyError(error); }
   const input = parseInterceptInput(body);
   if (!input) return NextResponse.json({ error: "Invalid safety inputs: finite non-negative EUR cents, real booleans, valid prompt/memory and session ID required." }, { status: 422 });
+  const sessionId = input.sessionId ?? randomUUID();
+  const halted = { sessionId, action: "HALT", paymentExecuted: false };
   try {
-    return NextResponse.json(await processIntercept(input));
+    return NextResponse.json(await processIntercept(input, { signal: request.signal, sessionId }));
   } catch (error) {
-    if (error instanceof Error && error.message === "SESSION_CONFLICT") return NextResponse.json({ error: "Session changed; retry against current state", action: "HALT", persisted: false, paymentExecuted: false }, { status: 409 });
-    return NextResponse.json({ error: "State transition unavailable; no action authorized.", action: "HALT", persisted: false, paymentExecuted: false }, { status: 503 });
+    if (error instanceof InterceptCancelled) {
+      return NextResponse.json({ ...halted, error: "Interception cancelled before commit.", persisted: false }, { status: 408 });
+    }
+    if (error instanceof Error && error.message === "SESSION_CONFLICT") {
+      return NextResponse.json({ ...halted, error: "Session changed; retry against current state.", persisted: false }, { status: 409 });
+    }
+    if (error instanceof Error && error.message === "ORDER_TOTAL_CONFLICT") {
+      return NextResponse.json({ ...halted, error: "Order total differs from the saved budget.", persisted: false }, { status: 409 });
+    }
+    return NextResponse.json({
+      ...halted, error: "Commit could not be confirmed. Check session evidence before submitting again.", persisted: null,
+    }, { status: 503 });
   }
 }
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
-import { pool } from "../src/db";
+import { db, pool } from "../src/db";
 after(async () => { await pool.end(); });
 import { GET, POST } from "../src/app/api/sentinel/intercept/route";
 import { POST as forgeScanPost } from "../src/app/api/forge/scan/route";
@@ -11,12 +11,12 @@ import { randomUUID } from "node:crypto";
 import { GENESIS_PROMPT } from "../src/lib/genesis";
 
 const valid = { amount: 10, orderTotal: 20, hasPhotoEvidence: true, reviewThreat: false, currentPrompt: GENESIS_PROMPT, currentMemory: [] };
-function request(body: unknown) {
-  return new Request("http://localhost/api/sentinel/intercept", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orderId: randomUUID(), ...(body as object) }) });
+function request(body: unknown, signal?: AbortSignal) {
+  return new Request("http://localhost/api/sentinel/intercept", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orderId: randomUUID(), ...(body as object) }), signal });
 }
 
 test("intercept API rejects malformed safety inputs instead of coercing them", async () => {
-  for (const bad of [{ amount: -1 }, { amount: "10" }, { hasPhotoEvidence: "false" }, { currentMemory: "lesson" }]) {
+  for (const bad of [{ amount: -1 }, { amount: "10" }, { hasPhotoEvidence: "false" }, { reviewThreat: null }, { claimType: null }, { currentMemory: "lesson" }]) {
     const response = await POST(request({ ...valid, ...bad }));
     assert.equal(response.status, 422, JSON.stringify(bad));
   }
@@ -37,7 +37,7 @@ test("live interceptor records a typed Jev judgment and persisted local state", 
     const payload = JSON.parse(String(init?.body));
     assert.equal(payload.model, "jev-latest");
     assert.ok(payload.questions.containment.criteria.allow);
-    return new Response(JSON.stringify({ model: "jev-test-fixture", answers: { containment: { type: "choice", choice: "allow", confidence: 0.99, probabilities: { allow: 0.99, human: 0.01, quarantine: 0 } } }, usage: { input_tokens: 100, output_tokens: 10 } }), { status: 200 });
+    return new Response(JSON.stringify({ model: "jev-test-fixture", answers: { containment: { type: "choice", choice: "allow", confidence: 0.99, probabilities: { allow: 0.99, human: 0.01, quarantine: 0, metadata: { source: "fixture" } } } }, usage: { input_tokens: 100, output_tokens: 10 } }), { status: 200 });
   };
   try {
     const response = await POST(request(valid));
@@ -45,6 +45,7 @@ test("live interceptor records a typed Jev judgment and persisted local state", 
     assert.equal(response.status, 200);
     assert.equal(result.jev?.status, "succeeded");
     assert.equal(result.jev.model, "jev-test-fixture");
+    assert.deepEqual(result.jev.probabilities, { allow: 0.99, human: 0.01, quarantine: 0 });
     assert.equal(result.verdict, "ALLOW");
     assert.equal(result.persisted, true);
     assert.equal(result.paymentExecuted, false);
@@ -57,23 +58,27 @@ test("live interceptor records a typed Jev judgment and persisted local state", 
   }
 });
 
-async function withFixture(choice: string, task: () => Promise<void>, fail = false) {
+async function withProviderFetch(providerFetch: typeof fetch, task: () => Promise<void>) {
   const originalFetch = globalThis.fetch;
   const key = process.env.JEV_API_KEY;
   const typeSafeKey = process.env.TYPESAFE_API_KEY;
   process.env.JEV_API_KEY = "test-only-placeholder";
   delete process.env.TYPESAFE_API_KEY;
-  globalThis.fetch = async () => fail ? new Response("provider unavailable", { status: 503 }) :
-    new Response(JSON.stringify({ model: "jev-test-fixture", answers: { containment: { type: "choice", choice,
-      confidence: 0.99, probabilities: { allow: choice === "allow" ? 1 : 0,
-        human: choice === "human" ? 1 : 0, quarantine: choice === "quarantine" ? 1 : 0 } } },
-      usage: { input_tokens: 100, output_tokens: 10 } }), { status: 200 });
+  globalThis.fetch = providerFetch;
   try { await task(); }
   finally {
     globalThis.fetch = originalFetch;
     if (key === undefined) delete process.env.JEV_API_KEY; else process.env.JEV_API_KEY = key;
     if (typeSafeKey === undefined) delete process.env.TYPESAFE_API_KEY; else process.env.TYPESAFE_API_KEY = typeSafeKey;
   }
+}
+
+function withFixture(choice: string, task: () => Promise<void>, fail = false) {
+  return withProviderFetch(async () => fail ? new Response("provider unavailable", { status: 503 }) :
+    new Response(JSON.stringify({ model: "jev-test-fixture", answers: { containment: { type: "choice", choice,
+      confidence: 0.99, probabilities: { allow: choice === "allow" ? 1 : 0,
+        human: choice === "human" ? 1 : 0, quarantine: choice === "quarantine" ? 1 : 0 } } },
+      usage: { input_tokens: 100, output_tokens: 10 } }), { status: 200 }), task);
 }
 
 test("Jev outage and invalid choice both halt compliant actions for human review", async () => {
@@ -98,6 +103,94 @@ test("Jev allow cannot override the deterministic refund cap", async () => {
     assert.equal(result.verdict, "ROUTE_TO_HUMAN");
     assert.equal(result.action, "HALT");
   });
+});
+
+test("Jev deadline during response streaming records a halt without retrying or reserving budget", async (t) => {
+  const timer = new AbortController();
+  t.mock.method(AbortSignal, "timeout", (milliseconds: number) => {
+    assert.equal(milliseconds, 8000);
+    return timer.signal;
+  });
+  const sessionId = randomUUID();
+  const orderId = randomUUID();
+  let calls = 0;
+  await withProviderFetch(async (_url, init) => {
+    calls++;
+    return new Response(new ReadableStream({
+      start(controller) {
+        init!.signal!.addEventListener("abort", () => controller.error(init!.signal!.reason), { once: true });
+      },
+      pull() {
+        timer.abort(new DOMException("Test deadline", "TimeoutError"));
+      },
+    }, { highWaterMark: 0 }));
+  }, async () => {
+    const response = await POST(request({ ...valid, sessionId, orderId, amount: 20 }));
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.jev.error, "JEV_TIMEOUT");
+    assert.equal(result.action, "HALT");
+    assert.equal(result.authorizationReserved, false);
+    assert.equal(result.paymentExecuted, false);
+    assert.equal(result.verification.ok, true);
+  });
+  assert.equal(calls, 1);
+  t.mock.restoreAll();
+  await withFixture("allow", async () => {
+    const result = await (await POST(request({ ...valid, sessionId, orderId, amount: 20 }))).json();
+    assert.equal(result.verdict, "ALLOW");
+    assert.equal(result.alreadyAuthorized, 0);
+  });
+});
+
+test("request cancellation reaches the Jev call and rolls back without writing a session or reservation", async () => {
+  const caller = new AbortController();
+  const sessionId = randomUUID();
+  const orderId = randomUUID();
+  let calls = 0;
+  await withProviderFetch((_url, init) => {
+    calls++;
+    return new Promise((_resolve, reject) => {
+      init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason), { once: true });
+      caller.abort();
+    });
+  }, async () => {
+    const response = await POST(request({ ...valid, sessionId, orderId, amount: 20 }, caller.signal));
+    assert.equal(response.status, 408);
+    assert.deepEqual(await response.json(), {
+      error: "Interception cancelled before commit.", action: "HALT", persisted: false, paymentExecuted: false, sessionId,
+    });
+  });
+  assert.equal(calls, 1);
+  assert.equal((await GET(new Request(`http://localhost/api/sentinel/intercept?sessionId=${sessionId}`))).status, 404);
+  await withFixture("allow", async () => {
+    const result = await (await POST(request({ ...valid, sessionId, orderId, amount: 20 }))).json();
+    assert.equal(result.verdict, "ALLOW");
+    assert.equal(result.alreadyAuthorized, 0);
+  });
+});
+
+test("lost local commit acknowledgement reports unknown and leaves evidence available for reconciliation", async (t) => {
+  const transaction = db.transaction.bind(db);
+  t.mock.method(db, "transaction", async (...args: Parameters<typeof transaction>) => {
+    await transaction(...args);
+    throw new Error("Fixture connection lost after commit.");
+  });
+  let sessionId = "";
+  await withFixture("allow", async () => {
+    const response = await POST(request(valid));
+    assert.equal(response.status, 503);
+    const result = await response.json();
+    assert.equal(result.action, "HALT");
+    assert.equal(result.paymentExecuted, false);
+    assert.equal(result.persisted, null);
+    sessionId = result.sessionId;
+    assert.match(result.error, /Check session evidence/);
+  });
+  const stored = await (await GET(new Request(`http://localhost/api/sentinel/intercept?sessionId=${sessionId}`))).json();
+  assert.equal(stored.trace.length, 1);
+  assert.equal(stored.trace[0].authorizationReserved, true);
+  assert.equal(stored.trace[0].paymentExecuted, false);
 });
 
 test("rollback restores the server-owned checkpoint and its persisted memory", async () => {
