@@ -11,7 +11,10 @@ export async function readJsonBody(request: Request, maxBytes = 1_048_576, empty
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > maxBytes) { await reader.cancel(); throw new BodyError(413); }
+      if (size > maxBytes) {
+        void reader.cancel().catch(() => undefined);
+        throw new BodyError(413);
+      }
       chunks.push(value);
     }
     const bytes = new Uint8Array(size);

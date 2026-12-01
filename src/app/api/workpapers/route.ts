@@ -6,8 +6,8 @@ import { desc } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request?: Request) {
-  const params = request ? new URL(request.url).searchParams : new URLSearchParams();
+export async function GET(request: Request) {
+  const params = new URL(request.url).searchParams;
   const limit = Math.min(50, Math.max(1, Number(params.get("limit")) || 25));
   const offset = Math.min(10000, Math.max(0, Number(params.get("offset")) || 0));
   const rows = await db.select().from(workpapers).orderBy(desc(workpapers.createdAt), desc(workpapers.id)).limit(Math.floor(limit)).offset(Math.floor(offset));

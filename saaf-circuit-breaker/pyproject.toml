@@ -35,3 +35,4 @@ testpaths = ["tests"]
 
 [tool.setuptools.package-data]
 forge = ["policy.json"]
+rehearsal = ["scenarios/*.json"]

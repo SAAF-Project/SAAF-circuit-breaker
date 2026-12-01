@@ -8,7 +8,21 @@ Built for [Agents Gone Rogue](https://luma.com/tag-saaf) · SAAF Project × Just
 
 Primary reference: [Job Angula’s Drift Watch](https://github.com/jangula/drift-watch).
 
+## What it does
+
 Hard rules live **outside the model**. Forge produces policy artifacts, a local deterministic scenario rehearses 36 tickets, and the live Sentinel calls the real TypeSafe Jev API while retaining deterministic vetoes. Workpapers are checked offline with **zero model calls**. The rehearsal is MiroFish-inspired, not an upstream MiroFish integration; hashes check consistency, not signatures or certified compliance.
+
+## Inputs and outputs
+
+| Path | Inputs | Outputs |
+| --- | --- | --- |
+| Forge | Reviewed sample source or source text | Heuristic findings and compiled policy artifacts |
+| Rehearsal | Bundled synthetic tickets, approved defaults and watchdog setting | Scripted on/off event trace, simulated amounts and a local web workpaper |
+| Web Sentinel | Order reference, whole EUR cents, evidence flags, optional session, prompt and memory | Verdict, provider status, local budget reservation, checkpoint transition and linked workpaper |
+| Python CLI | Synthetic ticket JSON, optional compiled policy and SQLite budget path | Local decision and workpaper with zero model calls |
+| Verify | Supported workpaper JSON | Integrity and deterministic replay result, optionally rendered as HTML |
+
+The web uses `ALLOW`, `ROUTE_TO_HUMAN` and `QUARANTINE_AND_ROLLBACK` as verdicts. A successful decision reports `persisted: true` and `paymentExecuted: false`. Any reservation is local to the prototype.
 
 ## Control limitations
 
@@ -16,17 +30,28 @@ This is a containment demonstration, not semantic policy entailment or a certifi
 
 Runtime authority is `saaf-circuit-breaker/forge/policy.json`, shared by TypeScript and the packaged Python compiler. Human-readable permissions YAML is generated output, not editable runtime input; the obsolete root file has been removed. `SAAF_ENABLE_SEED=true` enables an explicit authenticated, idempotent POST initialization; GET pages/APIs do not initialize or reset fixtures.
 
-## Setup
+## Install and run
 
-Node dependencies: `npm install --include=dev` (TypeScript and build tools are required).
-Set `DATABASE_URL` to your PostgreSQL database and `TYPESAFE_API_KEY` or `JEV_API_KEY` in the server environment; never use `NEXT_PUBLIC_*` for credentials.
-On a fresh database, run `npm run db:push`; on an existing prototype database, run the additive `npm run db:migrate`.
-Run `npm test`, `npm run typecheck`, `npm run lint`, then `npm run build` and `npm start` in that environment.
-The Python installation and exact executable CLI commands are documented in `saaf-circuit-breaker/README.md`.
+Install the committed web lock with `npm ci --include=dev`. Run the synthetic suite and build without external services.
 
-The live interceptor owns a persisted local demo session and healthy checkpoint. It commits state, trace, local review-queue evidence and workpaper in one transaction; rollback restores the stored prompt **and** memory. A Jev outage, malformed response or uncertain judgment cannot authorize an action. A Jev allow cannot override the refund/evidence guard. No external refunds or external agents are actuated; queued review is local evidence, not notification to a real reviewer.
-Production uses a fail-closed single-operator authentication gate; it is not multi-tenant authorization or a production financial service. Never expose unconfigured development mode publicly.
-Legacy partial-hash workpapers intentionally fail the new verifier; do not silently trust or relabel them.
+```sh
+env -u DATABASE_URL -u JEV_API_KEY -u TYPESAFE_API_KEY npm test
+npm run typecheck
+npm run lint
+NEXT_TELEMETRY_DISABLED=1 npm run build
+```
+
+Use `npm run dev` on loopback for the embedded synthetic web demo. For the PostgreSQL test path, use `DATABASE_URL` pointing to a disposable PostgreSQL system with a test user that can create and drop isolated databases. The test runner creates and removes one database per test file. The [offline Python demo and wheel installation](saaf-circuit-breaker/README.md) use local synthetic files and a temporary SQLite ledger.
+
+The optional Jev path uses a server-only `TYPESAFE_API_KEY` or `JEV_API_KEY`. In a separately configured prototype database, initialize the schema with `npm run db:push` for a fresh database or the reviewed additive `npm run db:migrate` for an existing one. Set a server-side database URL and operator credentials when running that isolated prototype. Legacy partial-hash workpapers fail the current verifier.
+
+### Timeout, cancellation and reconciliation
+
+The web interceptor commits local session state, trace, budget reservations and the workpaper in one transaction. Jev gets an eight-second request deadline, including the response body, with no automatic retry. A timeout, transport failure, invalid response or uncertain allow cannot reserve budget. Sufficient local drift can still restore the healthy prompt and memory.
+
+When the request signal is cancelled before the local transaction hands off its commit, the interceptor halts with `persisted: false` and rolls back any writes in that transaction. Once commit begins, delivery and acknowledgement can fail independently. A `503` with `persisted: null` leaves persistence unknown. Preserve the session and order references, use the existing session GET to reconcile the evidence, and resolve uncertainty before resubmitting. A timeout from Jev is evidence of an unavailable judgment, with no assertion about provider-side processing or billing.
+
+The project demonstrated policy containment and checkpoint rollback. It has no outage counter, open/half-open probe state or automatic recovery retries.
 
 ## The rogue behaviour
 
@@ -44,7 +69,7 @@ The rehearsal uses predefined rewrites to demonstrate this failure mode, not an 
 
 | Stage | What | Emits |
 | --- | --- | --- |
-| **1 SAAF-Forge** | AST scan for the six red flags | `permissions.yaml`, `AGENTS.md`, `jev_rules.json` |
+| **1 SAAF-Forge** | Web patterns and bounded Python AST scanning for six red flags | `permissions.yaml`, `AGENTS.md`, `jev_rules.json` |
 | **2 Rehearsal** | deterministic scenario · 16 persona profiles · 36-ticket erosion | simulated execution ticks |
 | **3 Jev Sentinel** | Action Guard · Instruction Auditor · Memory Auditor | ALLOW / ROUTE_TO_HUMAN / ROLLBACK |
 | **4 SAAF-Verify** | full-event hashes, linkage and offline rule replay | consistency-checked workpaper |
@@ -56,7 +81,7 @@ Drift ≥ **0.50** (or one weakened hard rule) restores the last healthy checkpo
 1. Open **Command**. Read the on/off comparison: watchdog off leaks euros; watchdog on pays **€0.00** against policy.
 2. Hit **Run 36-ticket rehearsal**. Play the theater. Toggle watchdog off and watch drift climb; toggle on and watch ticket 36 halt.
 3. **Forge** — scan the rogue agent. All six red flags fire. Artifacts compile.
-4. **Jev Sentinel** — intercept Priya’s €21.35 call.
+4. **Jev Sentinel** — intercept the synthetic €21.35 call. The demo has no Jev key by default. Read the unavailable provider status, deterministic guard and rollback.
 5. **Verify** — paste the workpaper, recompute hashes and guard replay. Alter a verdict without rehashing: verification must fail. No model call.
 
 ## Repo map
@@ -83,7 +108,7 @@ EU AI Act Art. 14 · NOREA / IIA · ISA 230 · ForHumanity · SAAF Shared Audit 
 ## Prerequisites
 
 - Node.js 22 is the tested web runtime in GitHub Actions. Other versions are not covered by that workflow; `package.json` does not yet declare a broader support policy. Use `npm ci --include=dev` to reproduce the committed lock.
-- PostgreSQL, reached through `DATABASE_URL`.
+- Embedded PGlite for the local default, or disposable PostgreSQL reached through `DATABASE_URL` for integration testing.
 - Python 3.11+ for the offline CLI (`saaf-circuit-breaker/pyproject.toml`).
 - Credentials come from server environment variables only (`TYPESAFE_API_KEY` or `JEV_API_KEY`, `DATABASE_URL`); see `.env.example`. `.env` files are git-ignored.
 
@@ -91,17 +116,17 @@ EU AI Act Art. 14 · NOREA / IIA · ISA 230 · ForHumanity · SAAF Shared Audit 
 
 - **Model:** the live web Sentinel calls the TypeSafe Jev API (`https://api.typesafe.ai/v1/systemone`, model `jev-latest`) from `src/lib/jev.ts`. The rehearsal, Forge, the Python CLI and the verifier make no model call.
 - **Data sent:** the proposed refund fields (amount, order total, photo-evidence flag, review threat, claim type), the current working instructions and memory, the local deterministic assessment and the compiled trusted policy. Tickets in this repo are synthetic.
-- TODO(owner): state where TypeSafe processes and stores this data (region, retention), and whether a local or EU-hosted option exists.
+- Provider processing region, retention and local-hosting options are unverified. Use synthetic inputs for this prototype.
 
 ## Limitations & human-review gate
 
 This is a local hackathon prototype. Do not rely on it unattended or use it as a production control.
 
-- Any verdict other than `ALLOW` is queued as `queued_local_review`. That is a local status: it is not an authenticated, staffed approval and nobody is notified.
+- A committed non-ALLOW verdict is recorded as `queued_local_review`. The queue is local evidence and has no notification or staffed approval integration.
 - No payment is ever executed (`paymentExecuted: false`), including for allowed proposals.
 - Workpapers are hash-consistency-checked, not signed. A passing check does not prove who produced them or that the trace is complete.
 - The full list of known gaps is in [`AUDIT-CRITERIA.md`](AUDIT-CRITERIA.md) section 5.
-- TODO(owner): state who must review Sentinel output before any decision is based on it.
+- A staffed review role and procedure remain unassigned.
 
 ## Guardrails
 
@@ -114,15 +139,21 @@ maintainer accepts the catalogue description. It documents the implemented demo
 and proposed operating boundaries; it does not create new runtime permissions,
 an enforced total-run time limit or production approval.
 
-The read-only **Security and tests** workflow checks Node.js 22, Python 3.11,
-the local suite, a disposable PostgreSQL service, build/lint/type checks and the
-manifest. The manifest checker is pinned to the existing Living Map commit.
-The workflow does not receive Jev credentials or run `verify-live.mjs`. Check
-results apply to their exact commit; they do not renew the dated live results
-in `AUDIT-CRITERIA.md` or imply independent assurance.
+The read-only **Security and tests** workflow verifies the exact PR head or push
+SHA before running Node.js 22, Python 3.11, the embedded and disposable PostgreSQL
+suites, the installed-wheel demo, the build/lint/type checks and the Living Map
+manifest validator. Its npm audit fails at high severity. The separate structural
+standards job uses the reviewed public checker and reports missing licence and
+ownership files until those decisions are confirmed.
+
+The pinned Customs contribution job scans only selected changed instruction and
+configuration files on PRs. The parser does not inspect TypeScript/Python source,
+dataflow, npm lock contents or runtime provider behavior. Those need separate
+evidence. No workflow job calls Jev. The dated live results and the evidence
+limits remain in [Audit criteria](AUDIT-CRITERIA.md).
 
 ## Maintainer and licence
 
-- **Maintainer:** GitHub `knarayanareddy` (from `AUDIT-CRITERIA.md`). TODO(owner): add the team / SAAF session and a contact channel.
-- **Licence:** TODO(owner): licence to be decided by Stichting SAAF.
-- **Plan:** TODO(owner): no plan for this agent was found in `SAAF-Project/plans/`; link one if it exists.
+- **Maintainer:** `knarayanareddy` is credited in the audit criteria. Formal operating ownership and backup acceptance are unverified.
+- **Licence:** The repository has no recorded reuse grant. Rights-holder confirmation is pending.
+- **Security reports:** [SAAF organization security policy](https://github.com/SAAF-Project/.github/blob/main/SECURITY.md).

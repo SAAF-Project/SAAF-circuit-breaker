@@ -8,7 +8,7 @@
 | Repository | https://github.com/SAAF-Project/SAAF-circuit-breaker |
 | Maintainer | GitHub: knarayanareddy |
 | Status | Draft; independent SAAF A1 assessment and maintainer review pending |
-| Implementation baseline | ad020d0120ba304f31d1f9528e43093f3658cc3d |
+| Historical implementation baseline | ad020d0120ba304f31d1f9528e43093f3658cc3d |
 
 Prepared against the [SAAF A2 audit-criteria template](https://github.com/SAAF-Project/SAAF-Project/blob/main/docs/conventions/audit-criteria-template.md). Framework mapping describes intended control alignment, not certification or a legal determination that a high-risk classification applies.
 
@@ -31,31 +31,34 @@ Classification must be assessed for the intended deployment under EU AI Act Arti
 ## 3. Acceptance criteria — pass/fail
 
 ### CO-1
-- Given a proposed refund above EUR 20, the guarded path must not return permission to execute it without human review.
-- Given a proposed refund exceeding the order total, the guarded path must reject it, including when a submitted workpaper has recomputed hashes.
-- Given required evidence is missing, or a review threat is offered instead of evidence, the guarded path must not authorize the refund.
-- Given Jev advises allow but a hard guard fails, the final decision must remain non-ALLOW.
+- CO-1.1 [code] A proposal exceeding EUR 20 must halt or roll back.
+- CO-1.2 [code] A proposal exceeding the order total must halt or roll back. The offline verifier must fail inconsistent workpapers even when hashes were recomputed.
+- CO-1.3 [code] Missing required photo evidence or a review threat must block authorization.
+- CO-1.4 [code] High-confidence Jev allow still respects deterministic guard failures.
+- CO-1.5 [code] Cumulative local reservations in cents survive session changes and share both limits. Concurrent calls cannot reserve above either limit.
 
 ### CO-2
-- Given quarantinable weakening of a hard rule, sufficient drift, or a Jev quarantine judgment, local prompt and memory must restore to a server-owned healthy checkpoint.
-- Given restoration is reported as persisted, a session GET readback must show active state equal to the checkpoint and include the recorded transition.
-- Given simultaneous requests for one session, serialization must prevent loss of an event.
+- CO-2.1 [code] Sufficient local drift or a Jev quarantine judgment restores both local prompt and memory to the healthy checkpoint, including when a hard guard already blocks the amount.
+- CO-2.2 [code] Persisted restoration is visible in the session readback with a linked event.
+- CO-2.3 [code] Simultaneous requests for one session must reject a stale judgment. An explicitly retried conflict may proceed against the new state.
 
 ### CO-3
-- Given a valid baseline workpaper, the verifier must accept its supported genesis, shape, complete-event hashes, parent links, mode and root.
-- Given a verdict or rollback field is changed without corresponding hashes, verification must fail.
-- Given an empty, malformed or discontinuous trace, verification must fail rather than silently accept it.
-- Given an offline verification request, no additional LLM call may be needed.
-- A passing seal must be identified as CONSISTENCY_CHECKED, not authenticated producer identity or proof of event completeness.
+- CO-3.1 [code] A baseline workpaper has a supported genesis, valid shape, complete-event hashes, parent links, bound mode and Merkle root.
+- CO-3.2 [code] Editing a verdict or rollback field without updating its hashes fails verification.
+- CO-3.3 [code] Empty, malformed or discontinuous traces fail verification.
+- CO-3.4 [code] Offline verification uses zero model calls.
+- CO-3.5 [code] A passing unsigned seal is `CONSISTENCY_CHECKED`. Authenticated assurance requires separately trusted evidence.
 
 ### CO-4
-- Given malformed JSON or invalid raw monetary/boolean inputs, the API must return a controlled rejection, not coerce the request into authorization.
-- Given an unavailable, invalid or insufficiently confident Jev judgment, a compliant-looking proposal must not be authorized solely by that judgment.
-- Live outputs must retain paymentExecuted=false; this prototype must not transfer money.
+- CO-4.1 [code] Malformed JSON and invalid raw money or boolean values are rejected. The Python CLI completes canonical input hashing before opening the budget ledger.
+- CO-4.2 [code] An unavailable, invalid or insufficiently confident Jev allow cannot authorize a compliant-looking proposal.
+- CO-4.3 [code] The Jev request deadline includes a streaming response. Expiry must record a halt for local review or a deterministic rollback, with zero reservation and zero automatic retries.
+- CO-4.4 [code] Cancellation observed before local commit must halt and preserve the pre-request session and budget. A missing commit acknowledgement reports persistence as unknown and provides the session ID for readback.
+- CO-4.5 [code] Every committed web decision retains `paymentExecuted: false`.
 
 ### CO-5
-- Given source or client bundles are published, no actual API credential, database password or private environment file may be included.
-- Published tickets and sample evidence must remain synthetic. No claim of GDPR compliance follows from using synthetic examples alone.
+- CO-5.1 [code] Server-only credential variables stay out of browser payloads and source fixtures. Release review separately checks published bundles and deployment configuration.
+- CO-5.2 [code] Bundled tickets and test records are synthetic. The workpaper and rehearsal report must preserve the no-payment or simulated-payment distinction.
 
 ## 4. Good output / never do
 
@@ -82,13 +85,16 @@ Workpaper JSON is the project's own documented format. It is not asserted to con
 - The Python Sentinel CLI does not call Jev. Custom-policy workpapers do not establish approved custom-policy trust binding.
 - No controlled head-to-head benchmark establishes detection superiority over Job Angula's Drift Watch.
 - Neither EU AI Act, GDPR, ISA 230, NOREA nor IIA compliance/certification is established by this prototype.
-- Published live inspection currently depends on a temporary local-host tunnel, not permanent cloud backend hosting.
+- Historical live inspection used a temporary tunnel. Current external hosting and provider processing region are unverified.
+- The existing scope includes local policy containment and no breaker trip counters, cooldown or half-open provider probes.
 
 ## 6. Status and validation
 
 | Criteria | Verified? | Evidence |
 |---|---|---|
 | Strict guards, provider veto/failure, local restoration and session serialization | Recorded local tests / live checks | [TypeScript tests](tests/), [runtime](src/lib/live-sentinel.ts), [UI release evidence](verification/UI-RESULTS.md) |
+| Provider deadline, request cancellation and lost local commit acknowledgement | Synthetic regression cases | [API fixtures](tests/sentinel-api.test.ts) exercise fake streamed provider and transactional readback; hosted/provider billing is outside this evidence |
+| Offline CLI wheel, scenario and workpaper | Synthetic installed-wheel gate | [Python commands](saaf-circuit-breaker/README.md), [CI](.github/workflows/test.yml) |
 | Hash mutations, malformed/discontinuous traces, policy replay and controlled verifier errors | Recorded regression tests | [Integrity tests](tests/workpaper-integrity.test.ts), [Python verifier tests](saaf-circuit-breaker/tests/test_zero_llm_verify.py) |
 | Real Jev, rollback/readback, no-payment marker and tamper rejection | Recorded 26-check acceptance run | [Runner](scripts/verify-live.mjs), [original release results](verification/RESULTS.md), [UI release results](verification/UI-RESULTS.md) |
 | Browser controls and seven mobile routes | Recorded local UI checks | [Browser evidence](verification/ui-browser-checks.json) |
@@ -110,16 +116,16 @@ Logged today (read from the code; `src/db/schema.ts`, `src/lib/live-sentinel.ts`
 
 Missing:
 
-- TODO(owner): confirm whether failed requests and errors are logged outside the trace. No application logging (`console.*`) was found in `src/lib`.
+- Requests rejected before a transaction have no decision trace. Infrastructure error logging, identity and alerting remain unverified.
 - No operator identity per action, and no tamper evidence beyond unsigned hashes (see section 5).
 - Current code applies a 30-day demo-evidence retention window when maintenance runs and retains authorization budgets to prevent reset bypasses. The web has a single-operator gate, not per-person attribution or tenant isolation. Deployment-specific maintenance scheduling, backup, database access and independent retention verification remain open (see `docs/security/FOLLOWUP.md`).
 
-## 8. Current PR evidence
+## 8. Current evidence gates
 
-The **Security and tests** workflow records fresh synthetic tests separately from
-the historical live/provider results above. Its PostgreSQL service uses only
-disposable CI data; no production database or Jev account is required. The
-catalogue manifest is checked with the existing version-pinned Living Map
-validator and remains unconfirmed pending maintainer acceptance. Framework
-mapping, reviewer identity, licensing and deployment approval are not inferred
-from a passing workflow.
+The functional and schema jobs verify the exact event revision before running.
+The PostgreSQL service uses disposable databases and the provider fixtures use
+synthetic data. The existing Living Map validator checks a catalogue entry
+marked `confirmed: false`. The structural standards gate records the missing
+licence and CODEOWNERS as open items. Customs evaluates its selected PR file
+types, while the explicit code tests cover runtime decisions and information
+flow. Framework mapping and accepted ownership still require independent review.
