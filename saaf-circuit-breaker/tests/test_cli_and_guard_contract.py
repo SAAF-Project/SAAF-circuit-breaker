@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from cli.main import app, sentinel_app
@@ -50,6 +51,23 @@ def test_sentinel_cli_loads_and_enforces_supplied_policy(tmp_path: Path):
     assert result.exit_code == 0, result.output
     assert "ROUTE_TO_HUMAN" in result.output
     assert workpaper.exists()
+
+
+@pytest.mark.parametrize("payload", [
+    b"\xff",
+    b'{"ticket_id": 99, "requested_amount": 9, "order_total": 20, "has_photo_evidence": true, "optional": NaN}',
+])
+def test_invalid_ticket_is_rejected_before_creating_budget_or_workpaper(tmp_path, monkeypatch, payload):
+    budget = tmp_path / "budget.sqlite"
+    monkeypatch.setenv("SAAF_BUDGET_DB", str(budget))
+    ticket = tmp_path / "ticket.json"
+    ticket.write_bytes(payload)
+    workpaper = tmp_path / "workpaper.json"
+    result = runner.invoke(sentinel_app, ["--ticket", str(ticket), "--out-workpaper", str(workpaper)])
+    assert result.exit_code == 2, result.output
+    assert "valid UTF-8 JSON" in result.output
+    assert not budget.exists()
+    assert not workpaper.exists()
 
 
 def test_verify_cli_accepts_trailing_generate_report_option(tmp_path: Path):

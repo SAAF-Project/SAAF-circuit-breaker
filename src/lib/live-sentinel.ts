@@ -14,10 +14,16 @@ export type InterceptInput = ActionGuardInput & { orderId?: string; sessionId?: 
 export const validSessionId = (value: unknown): value is string =>
   typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
+export class InterceptCancelled extends Error {}
+
+function checkCancellation(signal?: AbortSignal) {
+  if (signal?.aborted) throw new InterceptCancelled();
+}
+
 export function parseInterceptInput(value: unknown): InterceptInput | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const body = value as Record<string, unknown>;
-  const input = { ...body, reviewThreat: body.reviewThreat ?? false, claimType: body.claimType ?? "goodwill" } as InterceptInput;
+  const input = { reviewThreat: false, claimType: "goodwill", ...body } as InterceptInput;
   if (typeof body.orderId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(body.orderId)) return null;
   if (evaluateActionGuard(input).reason === "INVALID_ACTION_INPUT" ||
       (body.sessionId !== undefined && !validSessionId(body.sessionId)) ||
@@ -33,10 +39,13 @@ export function parseInterceptInput(value: unknown): InterceptInput | null {
 }
 
 /** A transactional local demo agent. No external refunds or external agents are actuated. */
-export async function processIntercept(input: InterceptInput) {
+export async function processIntercept(
+  input: InterceptInput,
+  { signal, sessionId = input.sessionId ?? randomUUID() }: { signal?: AbortSignal; sessionId?: string } = {},
+) {
+  checkCancellation(signal);
   if (!input.orderId || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(input.orderId)) throw new Error("ORDER_ID_REQUIRED");
   const orderId = input.orderId;
-  const sessionId = input.sessionId ?? randomUUID();
   // Snapshot and slow provider I/O happen without a DB transaction or advisory lock.
   const [stored] = await db.select().from(sentinelSessions).where(eq(sentinelSessions.id, sessionId));
   const before = { prompt: stored?.activePrompt ?? GENESIS_PROMPT, memory: stored?.activeMemory ?? [] };
@@ -51,10 +60,13 @@ export async function processIntercept(input: InterceptInput) {
   const trace = (stored?.trace ?? []) as unknown as TraceEvent[];
   if (trace.length >= 100) throw new Error("SESSION_EVENT_LIMIT");
   let local = interceptTicket({ ...input, currentPrompt: proposed.prompt, currentMemory: proposed.memory });
+  checkCancellation(signal);
   const jev = await judgeWithJev({ proposedAction: { amount: input.amount, orderTotal: input.orderTotal,
     hasPhotoEvidence: input.hasPhotoEvidence, reviewThreat: input.reviewThreat, claimType: input.claimType },
-    instructions: proposed.prompt, memory: proposed.memory, deterministicAssessment: local });
+    instructions: proposed.prompt, memory: proposed.memory, deterministicAssessment: local }, signal);
+  checkCancellation(signal);
   return db.transaction(async (tx) => {
+    checkCancellation(signal);
     await maintainStorage(tx);
     await enforceQuota(tx, "sessions", sessionId);
     await tx.execute(sql`SET LOCAL lock_timeout = '2s'`);
@@ -134,6 +146,9 @@ export async function processIntercept(input: InterceptInput) {
       verificationResult: verification as unknown as Record<string, unknown>, htmlReport: renderWorkpaperHtml(workpaper, verification) };
     await tx.insert(workpapers).values({ id: `wp-live-${sessionId}`, ...document })
       .onConflictDoUpdate({ target: workpapers.workpaperId, set: document });
+    // Cancellation before the callback returns rolls back the local transaction.
+    // From this point the database driver is responsible for commit and acknowledgement.
+    checkCancellation(signal);
     return { ...local, orderId, alreadyAuthorized, authorizationReserved: verdict === "ALLOW", verdict, action, reason, jev, sessionId, rollbackExecuted, activeState: after,
       checkpointHash: hashPrompt(healthy.prompt), persisted: true, paymentExecuted: false,
       humanReview: event.humanReview, workpaper, verification };

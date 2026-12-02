@@ -76,7 +76,7 @@ test("seed GET/read lists never initialize; POST is opt-in and idempotent", asyn
     assert.equal((await seedGet()).status, 405);
     assert.equal((await seedPost()).status, 403);
     const before = (await db.select({ n: count() }).from(rehearsalRuns))[0].n;
-    await listGet();
+    await listGet(new Request("http://localhost/api/workpapers"));
     assert.equal((await db.select({ n: count() }).from(rehearsalRuns))[0].n, before);
     process.env.SAAF_ENABLE_SEED = "true";
     assert.equal((await seedPost()).status, 200);
