@@ -143,8 +143,8 @@ The read-only **Security and tests** workflow verifies the exact PR head or push
 SHA before running Node.js 22, Python 3.11, the embedded and disposable PostgreSQL
 suites, the installed-wheel demo, the build/lint/type checks and the Living Map
 manifest validator. Its npm audit fails at high severity. The separate structural
-standards job uses the reviewed public checker and reports missing licence and
-ownership files until those decisions are confirmed.
+standards job uses the reviewed public checker. The repository-level licence
+is still open.
 
 The pinned Customs contribution job scans only selected changed instruction and
 configuration files on PRs. The parser does not inspect TypeScript/Python source,
@@ -154,6 +154,6 @@ limits remain in [Audit criteria](AUDIT-CRITERIA.md).
 
 ## Maintainer and licence
 
-- **Maintainer:** `knarayanareddy` is credited in the audit criteria. Formal operating ownership and backup acceptance are unverified.
-- **Licence:** The repository has no recorded reuse grant. Rights-holder confirmation is pending.
+- **Maintainer:** `knarayanareddy` is credited in the audit criteria. [CODEOWNERS](.github/CODEOWNERS) routes interim reviews to the SAAF maintainer team. Formal operating ownership and backup acceptance remain separate decisions.
+- **Licence:** A repository-wide reuse grant is pending. The [bundled font notices](THIRD-PARTY-NOTICES.md) record the existing terms for the named fonts.
 - **Security reports:** [SAAF organization security policy](https://github.com/SAAF-Project/.github/blob/main/SECURITY.md).

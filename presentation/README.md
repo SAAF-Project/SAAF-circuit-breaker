@@ -6,6 +6,11 @@ Ready-to-present files:
 - `SAAF-plain-language.html` — self-contained browser presentation with embedded fonts. Arrow keys, Space, buttons or swipe navigate. Press E for text editing; browser changes save locally, and Ctrl/Cmd+S in edit mode downloads an edited copy.
 - `speaker-notes.md` — plain-language explanation for each slide.
 
+The [DM Sans copyright and OFL 1.1 notice](DM-Sans-OFL.txt) travels with the
+standalone HTML. In the browser's page source, search for `dm-sans-license` to
+find the full notice. The [third-party notices](../THIRD-PARTY-NOTICES.md)
+also list the fonts bundled with the video build.
+
 ## Five-slide story
 
 1. **Let the AI suggest. Keep the rules in charge.** A €21.35 refund request conflicts with the €20 limit and missing photo evidence.

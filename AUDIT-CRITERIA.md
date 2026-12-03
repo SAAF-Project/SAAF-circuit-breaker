@@ -126,6 +126,8 @@ The functional and schema jobs verify the exact event revision before running.
 The PostgreSQL service uses disposable databases and the provider fixtures use
 synthetic data. The existing Living Map validator checks a catalogue entry
 marked `confirmed: false`. The structural standards gate records the missing
-licence and CODEOWNERS as open items. Customs evaluates its selected PR file
-types, while the explicit code tests cover runtime decisions and information
-flow. Framework mapping and accepted ownership still require independent review.
+repository-wide licence. CODEOWNERS provides temporary review routing.
+Customs evaluates its selected PR file types, while the explicit code tests
+cover runtime decisions and information flow. Framework mapping and accepted
+ownership still require independent review. The
+[font notices](THIRD-PARTY-NOTICES.md) apply to the bundled font files.
