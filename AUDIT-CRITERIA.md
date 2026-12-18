@@ -126,6 +126,6 @@ The functional and schema jobs verify the exact event revision before running.
 The PostgreSQL service uses disposable databases and the provider fixtures use
 synthetic data. The existing Living Map validator checks a catalogue entry
 marked `confirmed: false`. The structural gate checks for licence and ownership files.
-See [LICENSE](LICENSE) for the scope of the MIT grant. Customs evaluates its selected PR file
+See [LICENSE](LICENSE) for the MIT terms and [NOTICE.md](NOTICE.md) for their scope. Customs evaluates its selected PR file
 types, while the explicit code tests cover runtime decisions and information
 flow. Framework mapping and accepted ownership still require independent review.

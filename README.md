@@ -155,5 +155,5 @@ limits remain in [Audit criteria](AUDIT-CRITERIA.md).
 ## Maintainer and licence
 
 - **Maintainer:** `knarayanareddy` is credited in the audit criteria. Formal operating ownership and backup acceptance are unverified.
-- **Licence:** The [MIT licence](LICENSE) covers Mathijs Schouten’s own contributions. Other authors retain their rights. See the [separate font notices](THIRD-PARTY-NOTICES.md).
+- **Licence:** SAAF uses the [MIT licence](LICENSE) for its original work. See [coverage and exceptions](NOTICE.md) for the contributions covered here. Other authors retain their rights. See the [separate font notices](THIRD-PARTY-NOTICES.md).
 - **Security reports:** [SAAF organization security policy](https://github.com/SAAF-Project/.github/blob/main/SECURITY.md).
